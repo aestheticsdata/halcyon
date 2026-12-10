@@ -1,0 +1,58 @@
+# halcyon (halcyon.1991computer.com) — draft `.operon.yml` for its move to Operon (OPE-114 → OPE-37).
+# Port of halcyon's deploy-halcyon.sh (read 2026-12-10). Halcyon was never on Woodpecker: it ships
+# from the laptop with `./deploy-halcyon.sh`. Copy to the root of aestheticsdata/halcyon.
+# Runbook: docs/cutover/runbook.md §5.x halcyon.
+#
+# halcyon's default branch is `master`.
+#
+# Phase 1 (shadow): `dry_run: true`, and deploy-halcyon.sh still ships. Phase 2: delete the
+# `dry_run` line; keep deploy-halcyon.sh as the fallback and the laptop path.
+#
+# A `static` target (OPE-80): the Vite build (`dist/`) of the merged commit. On ks-b,
+# `/var/www/halcyon/current` is already a symlink to `releases/<release>` (the vhost's root), three
+# releases kept, the rollback file `/var/www/halcyon/rollback-front.sh`, the Zeus row
+# `halcyon / front`, reported with Zeus's own files — all as deploy-halcyon.sh left it.
+#
+# Differences from deploy-halcyon.sh, on purpose:
+# - The build runs on ks-b in the release (`pnpm install --frozen-lockfile && pnpm build`), not on
+#   the laptop then rsynced. Same lockfile, same `vite build`.
+# - A real health check: the public home page. deploy-halcyon.sh checked nothing after the switch.
+# - The releases Operon writes are `release-<ts>-…`; the script's `2026-…` folders are never pruned
+#   by Operon (it prunes `release-*` only): remove them by hand once phase 2 is live.
+# - Zeus's commit range starts from Operon's marker (`deploy-logs/.last-front`), not the script's
+#   `releases/.zeus-last-front`: the first Operon report lists the last ten commits.
+# - The CI workflow runs the checks CLAUDE.md lists, which no deploy ran before.
+
+workflows:
+  # The fast checks (CLAUDE.md "Checks"): types, Biome, the lint rules' own fixtures, unit tests.
+  ci:
+    when:
+      - event: pull_request
+    cancel_previous: true
+    steps:
+      - name: verify
+        image: node:24.11.1-bookworm-slim
+        commands:
+          - npm install -g pnpm@12.2.1 >/dev/null
+          - pnpm install --frozen-lockfile
+          - pnpm typecheck
+          - pnpm lint
+          - pnpm lint:rules
+          - pnpm test
+
+  deploy:
+    when:
+      - event: merge
+        branch: master
+    deploy:
+      target: static
+      app: halcyon
+      path: [.operon.yml, src/**, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, vite.config.js]
+      health: { url: "https://halcyon.1991computer.com/" }
+      layout:
+        live: current
+        output: dist
+        keep: 3
+        zeus_ecosystem: /var/www/zeus/ecosystem.config.js
+        zeus_env: /var/www/zeus/nest-api/.env
+      dry_run: true
