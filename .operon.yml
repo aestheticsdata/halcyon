@@ -52,7 +52,7 @@ workflows:
       layout:
         live: current
         output: dist
-        keep: 3
+        keep: 2
         zeus_ecosystem: /var/www/zeus/ecosystem.config.js
         zeus_env: /var/www/zeus/nest-api/.env
       dry_run: true
